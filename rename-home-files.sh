@@ -21,7 +21,8 @@ fi
 # Finish the scan successfully before applying any changes.
 list=$(mktemp)
 trap 'rm -f -- "$list"' EXIT
-find -P "$root" -xdev -depth -mindepth 1 -name "*$old*" -print0 > "$list"
+find -P "$root" -xdev -depth -mindepth 1 -iname "*$old*" -print0 > "$list"
+shopt -s nocasematch
 count=0; skipped=0; changed=0
 while IFS= read -r -d '' p; do
   name=${p##*/}
