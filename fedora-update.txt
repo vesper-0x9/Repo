@@ -1,22 +1,80 @@
-FEDORA UPDATE COMMANDS
+FEDORA UPDATE AND SECURITY CHECKS
+Updated 25 December 2026. Run commands individually; read and confirm prompts.
+These checks do not prove the system is vulnerability-free. Advisory and firmware
+coverage depends on configured repositories and supported hardware.
 
-Run each command in order. Review and confirm prompts.
+0. Identify your Fedora edition and version:
+cat /etc/os-release
+If Silverblue/Kinoite or another Atomic edition, use rpm-ostree below for
+system updates. The DNF5 advisory and repository sections apply to standard Fedora.
 
-1. Update Fedora packages (regular Fedora Workstation/Server):
+1. Before updating, review available DNF5 security advisories (standard Fedora):
+sudo dnf5 --refresh advisory list --security
+sudo dnf5 advisory list --security --with-cve
+sudo dnf5 advisory list --advisory-severities=critical,important
+For a specific CVE, replace the example with the real ID:
+sudo dnf5 advisory info --cves=CVE-2024-0001
+Advisory availability and severity depend on repository metadata.
+
+2. Review enabled repositories and package signature checks (standard Fedora):
+dnf5 repo list
+dnf5 repo info --json
+For each enabled repository, inspect pkg_gpgcheck: it should be true.
+repo_gpgcheck covers repository metadata separately; support varies.
+Review unknown repositories and verify any new signing key's fingerprint
+with its vendor before accepting it. Do not disable signature checks.
+
+3. Update all system packages (standard Fedora):
 sudo dnf upgrade --refresh
+Read the transaction and watch for skipped packages or repository errors.
+To install only updates labelled security instead (alternative, not an
+extra step after the full update):
+sudo dnf5 upgrade --refresh --security
 
-For Fedora Silverblue/Kinoite instead, use:
+Atomic Fedora such as Silverblue/Kinoite, instead:
 rpm-ostree upgrade
+rpm-ostree status
+The new deployment takes effect after reboot.
 
-2. Update Flatpak applications, if installed:
+4. Flatpak apps and runtimes, if installed:
+flatpak remotes --show-details
 flatpak update
 
-3. Update supported firmware, if fwupdmgr is installed:
+5. Supported firmware, if fwupdmgr is installed:
 sudo fwupdmgr refresh --force
 fwupdmgr get-updates
 sudo fwupdmgr update
+Follow firmware prompts, connect AC power if requested and do not interrupt.
 
-4. Restart when finished:
+6. Check whether a restart is recommended (DNF5 plugin, if installed):
+sudo dnf5 needs-restarting
+sudo dnf5 needs-restarting --services
+A nonzero exit status may indicate a reboot or service restart is recommended.
+Save work, then restart if needed:
 systemctl reboot
 
-Apps installed by other means may need separate updates. These commands do not upgrade Fedora to a new major release.
+7. OPTIONAL: offline update instead of the normal DNF upgrade in step 3.
+This schedules a reboot and applies the prepared update during startup:
+sudo dnf5 upgrade --refresh --offline
+sudo dnf5 offline reboot
+Save work first. Do not run these commands unless you intend to reboot.
+
+8. OPTIONAL: review automatic updates (standard Fedora, DNF5):
+systemctl status dnf5-automatic.timer
+cat /etc/dnf/automatic.conf
+Defaults may also be in /usr/share/dnf5/dnf5-plugins/automatic.conf and
+drop-in directories. The timer may check, download or install depending on
+configuration; an active timer alone does not prove installation is enabled.
+If the automatic plugin and timer are installed and you want to enable it:
+sudo systemctl enable --now dnf5-automatic.timer
+Review install_updates, upgrade_type and reboot settings first.
+
+9. Check your Fedora release support dates at:
+https://docs.fedoraproject.org/en-US/releases/
+Full updates do not upgrade Fedora to a new major release. Follow Fedora's
+release upgrade guide when needed; back up first:
+https://docs.fedoraproject.org/en-US/quick-docs/upgrading-fedora-offline/
+
+10. Other software needs its own update process: check containers/images,
+toolboxes, Snap apps, language package environments, manually installed apps,
+and any third-party vendor repositories you use. Update those separately.
