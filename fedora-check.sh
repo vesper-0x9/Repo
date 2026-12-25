@@ -123,14 +123,54 @@ if have brew; then
   elif [ -n "$out" ]; then printf '%s\n' "$out"; note 'Homebrew packages listed above may need updating; run brew update, then brew outdated to refresh the check.'
   else printf 'No outdated packages reported using current Homebrew metadata; brew update refreshes it.\n'; fi
 else printf 'Homebrew not installed; skipped.\n'; fi
-section 'Containers'
+section 'Containers and image vulnerabilities'
+container_seen=0
 for engine in podman docker; do
   if have "$engine"; then
+    container_seen=1
     printf '%s local images:\n' "$engine"
-    runcheck "$engine" images || incomplete "Could not inspect $engine images or access its service."
-    printf 'ACTION: Local image lists do not check registry updates or vulnerabilities. Review images with the registry or a trusted image scanner and rebuild or update as appropriate.\n'
+    image_ids=$(runcheck "$engine" images --quiet --no-trunc 2>&1); rc=$?
+    if [ "$rc" -ne 0 ]; then printf '%s\n' "$image_ids"; incomplete "Could not inspect $engine images or access its service."; continue; fi
+    if [ -z "$image_ids" ]; then printf 'No local images found for %s.\n' "$engine"; continue; fi
+    printf '%s\n' "$image_ids"
+    if ! have trivy; then
+      incomplete "Container images were found, but Trivy is not installed. Install it with: sudo dnf install trivy; then rerun the script."
+      continue
+    fi
+    if ! have python3; then incomplete 'Python 3 is needed to interpret image vulnerability scan results.'; continue; fi
+    printf 'Scanning local %s images; Trivy may download its vulnerability database and create a local cache.\n' "$engine"
+    while IFS= read -r image_id; do
+      [ -n "$image_id" ] || continue
+      printf '\nScanning image %s\n' "$image_id"
+      temp_report=$(mktemp) || { incomplete 'Could not create a temporary image scan report.'; break; }
+      if have timeout; then timeout 1800 trivy image --image-src "$engine" --scanners vuln --format json --output "$temp_report" "$image_id"; rc=$?
+      else trivy image --image-src "$engine" --scanners vuln --format json --output "$temp_report" "$image_id"; rc=$?; fi
+      if [ "$rc" -ne 0 ]; then incomplete "Could not scan image $image_id (exit $rc); check Trivy, its database, and $engine access."
+      else
+        python3 - "$temp_report" <<'PY'
+import json,sys
+try:
+    with open(sys.argv[1]) as f: data=json.load(f)
+    results=data.get('Results') or []
+    vulns=[v for r in results for v in (r.get('Vulnerabilities') or [])]
+    if not results: print('NOT CHECKED: Scanner returned no results; inspect the image and scanner configuration.'); sys.exit(2)
+    print('Known vulnerability findings:', len(vulns))
+    if vulns:
+        print('ACTION: Review the following vulnerabilities; rebuild or update the image using a trusted fixed base image. A finding is not proof of exploitability.')
+        for v in vulns:
+            print('  {} | {} | {} | installed {} | fixed {}'.format(v.get('Severity','UNKNOWN'),v.get('VulnerabilityID','unknown'),v.get('PkgName','unknown'),v.get('InstalledVersion','unknown'),v.get('FixedVersion') or 'not specified'))
+    else: print('No known vulnerabilities reported by this scanner; coverage is limited to its database and supported packages.')
+except Exception as e:
+    print('Could not interpret scan results:', e); sys.exit(2)
+PY
+        [ "$?" -eq 0 ] || incomplete "Image $image_id could not be fully interpreted."
+      fi
+      rm -f -- "$temp_report"
+    done <<< "$image_ids"
+    printf 'Images owned by other users, root, other engines or remote registries may need separate checks.\n'
   fi
 done
+[ "$container_seen" -ne 0 ] || printf 'No supported container engine detected.\n'
 section 'Firewall'
 if have firewall-cmd; then
   state=$(firewall-cmd --state 2>/dev/null) || state=unavailable
@@ -154,18 +194,50 @@ if have lsblk; then
   lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS || incomplete 'Disk layout unavailable.'
   printf 'ACTION: Review whether sensitive data is on encrypted volumes; this listing alone cannot prove full-disk encryption.\n'
 else incomplete 'Disk encryption status unavailable.'; fi
-section 'Listening network services'
+section 'Listening network services and firewall exposure'
 if have ss; then
-  ss -lntup || incomplete 'Could not list listening network services.'
-  printf 'ACTION: Review unfamiliar listening services; a listening port is not necessarily internet-accessible.\n'
+  printf 'Listening TCP/UDP sockets and processes (where available):\n'
+  runcheck sudo ss -lntup || incomplete 'Could not list listening network services.'
+  printf 'ACTION: Review unfamiliar services and addresses. A listening port is not necessarily reachable from the internet; loopback addresses are local only.\n'
 else incomplete 'Listening network services could not be checked.'; fi
-section 'Malware protection'
+if have firewall-cmd && [ "$(firewall-cmd --state 2>/dev/null)" = running ]; then
+  printf '\nActive firewall zones, allowed services, ports and rules:\n'
+  runcheck sudo firewall-cmd --list-all-zones || incomplete 'Could not inspect firewall zones.'
+  printf 'ACTION: Review rules on active interfaces; verify any SSH or Tailscale access before changing firewall rules.\n'
+else incomplete 'Detailed firewalld zone inspection unavailable; another firewall may be in use.'; fi
+section 'System package file integrity'
+if have rpm; then
+  printf 'Verifying files against the RPM database; this can take a while. Configuration changes are often legitimate.\n'
+  verify_report=$(mktemp) || verify_report=''
+  if [ -z "$verify_report" ]; then incomplete 'Could not create a temporary RPM verification report.'
+  else
+    sudo rpm -Va --noscripts > "$verify_report" 2>&1; rc=$?
+    if [ -s "$verify_report" ]; then
+      cat "$verify_report"
+      note 'RPM reported differences or errors above. Modified configuration files can be normal; investigate unexpected changed or missing program files before taking action.'
+    elif [ "$rc" -eq 0 ]; then printf 'RPM reported no file differences. This does not prove the system is clean.\n'
+    else incomplete "RPM verification failed (exit $rc)."; fi
+    [ "$rc" -eq 0 ] || incomplete 'RPM verification returned a nonzero result; review output for verification failures or errors.'
+    rm -f -- "$verify_report"
+  fi
+else incomplete 'RPM is unavailable; package file integrity was not checked.'; fi
+section 'Malware scan of your home directory'
 if have clamscan; then
   clamscan --version || incomplete 'ClamAV version unavailable.'
-  printf 'ClamAV is installed, but this quick check does not scan files or confirm signature freshness. Review its update service and run a scan if desired.\n'
-else printf 'ClamAV not detected; no malware scan was performed.\n'; fi
+  printf 'Scanning %s recursively. This may take a long time. No files will be deleted or quarantined.\n' "$HOME"
+  printf 'ClamAV size and archive limits apply. Current antivirus definitions are needed for meaningful results.\n'
+  clamscan --recursive --infected --cross-fs=no "$HOME"; rc=$?
+  case $rc in
+    0) printf 'ClamAV reported no detections in the accessible files it scanned.\n';;
+    1) note 'ClamAV reported potential malware above. Do not open the files; verify detections before quarantining or deleting anything.';;
+    *) incomplete "ClamAV scan failed or could not read some files (exit $rc). Check that its signature database is current and accessible.";;
+  esac
+  printf 'ACTION: Check ClamAV signature updates and rerun after fixing any scan errors. Other users, system directories, mounted filesystems and oversized files were not fully scanned.\n'
+else
+  incomplete 'Malware scan not performed because ClamAV is missing. On standard Fedora install it with: sudo dnf install clamav clamav-freshclam. Set up and update the signature database, then rerun this script.'
+fi
 section 'Final notes'
 printf 'Project virtual environments, other users, custom Flatpak installations, manually downloaded applications, containers, and vendor-specific software may need separate checks.\n'
-printf 'Security advisories are not a complete vulnerability scan. This script makes network requests and refreshes metadata; it does not install updates or alter firewall settings.\n'
+printf 'Scans have limited coverage and may miss threats. The script makes network requests and refreshes metadata; it does not install updates or alter firewall settings.\n'
 printf 'Incomplete checks: %s. Review every ACTION and NOT CHECKED message above.\n' "$issues"
 [ "$issues" -eq 0 ] || exit 1
