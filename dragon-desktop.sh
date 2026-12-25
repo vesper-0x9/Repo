@@ -10,12 +10,14 @@ uuid='dash-to-dock@micxgx.gmail.com'
 style_uuid='dragon-stone@local'
 style_dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$style_uuid"
 gtkroot="${XDG_CONFIG_HOME:-$HOME/.config}"
-keys=(/org/gnome/desktop/background/picture-uri /org/gnome/desktop/background/picture-uri-dark /org/gnome/desktop/background/picture-options /org/gnome/desktop/interface/color-scheme /org/gnome/desktop/interface/icon-theme /org/gnome/mutter/dynamic-workspaces /org/gnome/desktop/wm/preferences/num-workspaces /org/gnome/shell/extensions/dash-to-dock/dock-position /org/gnome/shell/extensions/dash-to-dock/extend-height /org/gnome/shell/extensions/dash-to-dock/dash-max-icon-size /org/gnome/shell/extensions/dash-to-dock/dock-fixed)
+keys=(/org/gnome/desktop/background/picture-uri /org/gnome/desktop/background/picture-uri-dark /org/gnome/desktop/background/picture-options /org/gnome/desktop/interface/color-scheme /org/gnome/desktop/interface/icon-theme /org/gnome/mutter/dynamic-workspaces /org/gnome/desktop/wm/preferences/num-workspaces /org/gnome/shell/extensions/dash-to-dock/dock-position /org/gnome/shell/extensions/dash-to-dock/extend-height /org/gnome/shell/extensions/dash-to-dock/dash-max-icon-size /org/gnome/shell/extensions/dash-to-dock/dock-fixed /org/gnome/shell/extensions/dash-to-dock/intellihide /org/gnome/shell/extensions/dash-to-dock/autohide)
 if [[ ${1:-} == --undo ]]; then
   [[ -f "$state/complete" ]] || { echo 'No saved settings were found.'; exit 1; }
   i=0
   for key in "${keys[@]}"; do
-    if [[ -s "$state/key-$i" ]]; then dconf write "$key" "$(cat "$state/key-$i")"; else dconf reset "$key"; fi
+    if [[ -f "$state/key-$i" ]]; then
+      if [[ -s "$state/key-$i" ]]; then dconf write "$key" "$(cat "$state/key-$i")"; else dconf reset "$key"; fi
+    fi
     ((i+=1))
   done
   if [[ $(cat "$state/dock-was-enabled") == no ]] && command -v gnome-extensions >/dev/null; then
@@ -64,6 +66,8 @@ gsettings set org.gnome.shell.extensions.dash-to-dock dock-position 'BOTTOM'
 gsettings set org.gnome.shell.extensions.dash-to-dock extend-height false
 gsettings set org.gnome.shell.extensions.dash-to-dock dash-max-icon-size 40
 gsettings set org.gnome.shell.extensions.dash-to-dock dock-fixed true
+gsettings set org.gnome.shell.extensions.dash-to-dock intellihide false
+gsettings set org.gnome.shell.extensions.dash-to-dock autohide false
 # Add dark stone and bronze window accents only when the user has no custom CSS.
 for v in 3.0 4.0; do
   target="$gtkroot/gtk-$v/gtk.css"
@@ -74,9 +78,10 @@ for v in 3.0 4.0; do
 headerbar, .titlebar {
   background-image: linear-gradient(to bottom, #302a25, #151311);
   color: #e7d4b0;
-  border-bottom: 1px solid #80613d;
+  border-bottom: 2px solid #997344;
+  box-shadow: inset 0 1px #b58b51, inset 0 -3px #241c15;
 }
-headerbar button, .titlebar button { border-radius: 5px; }
+headerbar button, .titlebar button { border-radius: 5px; border: 1px solid #76562f; color: #ead4a6; }
 STYLE
     sha256sum "$target" > "$state/gtk-$v-installed.sha256"
   else
@@ -96,7 +101,7 @@ JAVASCRIPT
   cat > "$style_dir/stylesheet.css" <<'STYLE'
 #dashtodockContainer #dash {
   background-color: rgba(37, 32, 27, 0.96);
-  border: 2px solid #80613d;
+  border: 2px solid #997344;
   border-radius: 10px;
   padding: 5px;
 }
