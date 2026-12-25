@@ -9,6 +9,14 @@ note() { printf 'ACTION: %s\n' "$1"; findings=$((findings+1)); }
 incomplete() { printf 'NOT CHECKED: %s\n' "$1"; issues=$((issues+1)); }
 have() { command -v "$1" >/dev/null 2>&1; }
 runcheck() { if have timeout; then timeout 90 "$@"; else "$@"; fi; }
+section 'Two-minute firewall trial'
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+if [ -r "$script_dir/fedora-firewall-trial.sh" ]; then
+  if sudo bash "$script_dir/fedora-firewall-trial.sh"; then
+    printf 'Test connections in another terminal or browser now. Normal update checks will begin after the rollback timer.\n'
+    sleep 125
+  else incomplete 'The temporary firewall trial did not complete; review the messages above.'; fi
+else incomplete 'Firewall trial script missing; run git pull to get both files.'; fi
 section 'Fedora version and support'
 if [ -r /etc/os-release ]; then . /etc/os-release; printf 'System: %s\n' "${PRETTY_NAME:-unknown}"; else incomplete 'Cannot identify the operating system.'; fi
 if [ "${ID:-}" != fedora ]; then incomplete 'This script is designed for Fedora; some results may not apply.'; fi
@@ -238,6 +246,6 @@ else
 fi
 section 'Final notes'
 printf 'Project virtual environments, other users, custom Flatpak installations, manually downloaded applications, containers, and vendor-specific software may need separate checks.\n'
-printf 'Scans have limited coverage and may miss threats. The script makes network requests and refreshes metadata; it does not install updates or alter firewall settings.\n'
+printf 'Scans have limited coverage and may miss threats. The script makes network requests and refreshes metadata; it does not install updates. A separate two-minute firewall trial is automatically rolled back.\n'
 printf 'Incomplete checks: %s. Review every ACTION and NOT CHECKED message above.\n' "$issues"
 [ "$issues" -eq 0 ] || exit 1
