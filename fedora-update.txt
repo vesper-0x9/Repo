@@ -1,0 +1,22 @@
+FEDORA UPDATE COMMANDS
+
+Run each command in order. Review and confirm prompts.
+
+1. Update Fedora packages (regular Fedora Workstation/Server):
+sudo dnf upgrade --refresh
+
+For Fedora Silverblue/Kinoite instead, use:
+rpm-ostree upgrade
+
+2. Update Flatpak applications, if installed:
+flatpak update
+
+3. Update supported firmware, if fwupdmgr is installed:
+sudo fwupdmgr refresh --force
+fwupdmgr get-updates
+sudo fwupdmgr update
+
+4. Restart when finished:
+systemctl reboot
+
+Apps installed by other means may need separate updates. These commands do not upgrade Fedora to a new major release.
