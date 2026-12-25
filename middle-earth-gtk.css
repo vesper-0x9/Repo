@@ -1,0 +1,54 @@
+/* Middle Earth — GTK 3 & GTK 4 Dark Forest Slate & Golden Lorien Palette */
+@define-color background #151b1a;
+@define-color surface #1a221f;
+@define-color raised_surface #242d29;
+@define-color parchment_dark #2b2520;
+@define-color foreground #d3e1db;
+@define-color silver_mist #c2cfca;
+@define-color muted_text #7d918a;
+@define-color gold_accent #c8a261;
+@define-color gold_muted #b5924d;
+@define-color river_teal #3b564e;
+@define-color forest_moss #4d6849;
+@define-color mordor_ember #d45122;
+@define-color ember_deep #b8411b;
+@define-color shire_green #7fa074;
+@define-color caradhras_blue #6e929e;
+@define-color anduin_cyan #6fa39a;
+
+@define-color window_bg_color @background;
+@define-color window_fg_color @foreground;
+@define-color view_bg_color @background;
+@define-color view_fg_color @foreground;
+@define-color sidebar_bg_color @surface;
+@define-color sidebar_fg_color @foreground;
+@define-color headerbar_bg_color @surface;
+@define-color headerbar_fg_color @foreground;
+@define-color headerbar_border_color alpha(@silver_mist, 0.16);
+@define-color card_bg_color @raised_surface;
+@define-color card_fg_color @foreground;
+@define-color popover_bg_color @surface;
+@define-color popover_fg_color @foreground;
+@define-color dialog_bg_color @surface;
+@define-color dialog_fg_color @foreground;
+
+@define-color accent_bg_color @gold_accent;
+@define-color accent_fg_color @background;
+@define-color accent_color @gold_accent;
+@define-color destructive_bg_color @mordor_ember;
+@define-color destructive_fg_color @foreground;
+@define-color success_bg_color @shire_green;
+@define-color success_fg_color @background;
+@define-color warning_bg_color @gold_accent;
+@define-color warning_fg_color @background;
+@define-color error_bg_color @mordor_ember;
+@define-color error_fg_color @foreground;
+
+@define-color theme_fg_color @foreground;
+@define-color theme_text_color @foreground;
+@define-color theme_bg_color @background;
+@define-color theme_base_color @background;
+@define-color theme_selected_bg_color @river_teal;
+@define-color theme_selected_fg_color @foreground;
+@define-color insensitive_fg_color @muted_text;
+@define-color borders alpha(@silver_mist, 0.18);
